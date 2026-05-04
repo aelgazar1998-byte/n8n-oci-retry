@@ -54,7 +54,7 @@ jobs:
               --assign-public-ip true \
               --display-name "n8n-server" \
               --ssh-authorized-keys-file /tmp/n8n-key.pub \
-              2>&1)
+              2>&1) || true
 
             if echo "$RESULT" | grep -q '"lifecycle-state"'; then
               echo "SUCCESS in $AD!"
