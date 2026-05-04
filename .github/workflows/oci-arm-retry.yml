@@ -1,0 +1,94 @@
+name: OCI ARM VM Auto-Retry
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+jobs:
+  retry-arm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Install OCI CLI
+        run: |
+          curl -L https://raw.githubusercontent.com/oracle/oci-cli/master/scripts/install/install.sh \
+            | bash -s -- --accept-all-defaults
+          echo "$HOME/bin" >> $GITHUB_PATH
+
+      - name: Configure OCI CLI
+        run: |
+          mkdir -p ~/.oci
+          echo "${{ secrets.OCI_PRIVATE_KEY }}" > ~/.oci/oci_api_key.pem
+          chmod 600 ~/.oci/oci_api_key.pem
+          cat > ~/.oci/config << EOF
+          [DEFAULT]
+          user=${{ secrets.OCI_USER_OCID }}
+          fingerprint=${{ secrets.OCI_FINGERPRINT }}
+          tenancy=${{ secrets.OCI_TENANCY_OCID }}
+          region=eu-frankfurt-1
+          key_file=~/.oci/oci_api_key.pem
+          EOF
+
+      - name: Try all Frankfurt ADs
+        id: launch
+        run: |
+          COMPARTMENT="${{ secrets.OCI_TENANCY_OCID }}"
+          SUBNET="ocid1.subnet.oc1.eu-frankfurt-1.aaaaaaaa74vouesa7tshh6cswn7xjontz4jchyef2g3sp2rklfg4wkwgsueq"
+          IMAGE="ocid1.image.oc1.eu-frankfurt-1.aaaaaaaaaafa6df4ne6anvdzb5k5gqz6veykx2pmu7padzkxzy4ognjhty7pma"
+          SSH_KEY="${{ secrets.OCI_SSH_PUBLIC_KEY }}"
+          ADS=("AiCG:EU-FRANKFURT-1-AD-1" "AiCG:EU-FRANKFURT-1-AD-2" "AiCG:EU-FRANKFURT-1-AD-3")
+
+          echo "$SSH_KEY" > /tmp/n8n-key.pub
+
+          for AD in "${ADS[@]}"; do
+            echo "Trying $AD at $(date '+%H:%M:%S')..."
+            RESULT=$(~/bin/oci compute instance launch \
+              --availability-domain "$AD" \
+              --compartment-id "$COMPARTMENT" \
+              --shape "VM.Standard.A1.Flex" \
+              --shape-config '{"ocpus":4,"memoryInGBs":24}' \
+              --subnet-id "$SUBNET" \
+              --image-id "$IMAGE" \
+              --assign-public-ip true \
+              --display-name "n8n-server" \
+              --ssh-authorized-keys-file /tmp/n8n-key.pub \
+              2>&1)
+
+            if echo "$RESULT" | grep -q '"lifecycle-state"'; then
+              echo "SUCCESS in $AD!"
+              PUBLIC_IP=$(echo "$RESULT" | python3 -c "
+          import sys, json
+          d = json.load(sys.stdin)['data']
+          print(d.get('public-ip', '(pending - check OCI console)'))
+          " 2>/dev/null || echo "(check OCI console)")
+              INSTANCE_ID=$(echo "$RESULT" | python3 -c "
+          import sys, json
+          d = json.load(sys.stdin)['data']
+          print(d['id'])
+          " 2>/dev/null || echo "unknown")
+              echo "vm_created=true" >> $GITHUB_OUTPUT
+              echo "public_ip=$PUBLIC_IP" >> $GITHUB_OUTPUT
+              echo "instance_id=$INSTANCE_ID" >> $GITHUB_OUTPUT
+              echo "ad=$AD" >> $GITHUB_OUTPUT
+              exit 0
+            else
+              echo "  No capacity in $AD"
+            fi
+          done
+
+          echo "vm_created=false" >> $GITHUB_OUTPUT
+          echo "No capacity found in any AD this run."
+          exit 0
+
+      - name: Report success
+        if: steps.launch.outputs.vm_created == 'true'
+        run: |
+          echo "========================================="
+          echo "VM CREATED SUCCESSFULLY!"
+          echo "Instance ID: ${{ steps.launch.outputs.instance_id }}"
+          echo "Public IP:   ${{ steps.launch.outputs.public_ip }}"
+          echo "AD:          ${{ steps.launch.outputs.ad }}"
+          echo "SSH command: ssh -i ~/.ssh/n8n-key ubuntu@${{ steps.launch.outputs.public_ip }}"
+          echo "========================================="
