@@ -1,0 +1,182 @@
+{
+  "name": "GP MAX — Courses Sales Funnel",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-in",
+        "options": {}
+      },
+      "id": "webhook-lead-in",
+      "name": "Lead In (from Ad/Landing)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-600, -120],
+      "webhookId": "lead-in"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "a1", "name": "name", "value": "={{ $json.body.name }}", "type": "string" },
+            { "id": "a2", "name": "phone", "value": "={{ $json.body.phone }}", "type": "string" },
+            { "id": "a3", "name": "interest", "value": "={{ $json.body.interest || 'n8n' }}", "type": "string" },
+            { "id": "a4", "name": "source", "value": "={{ $json.body.source || 'ad' }}", "type": "string" },
+            { "id": "a5", "name": "status", "value": "new", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-normalize",
+      "name": "Normalize Lead",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-380, -120]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "REPLACE_SHEET_ID", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Leads", "mode": "name" },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "sheets-log-lead",
+      "name": "Log Lead (CRM)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [-160, -120]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=lead جديد اسمه {{ $json.name }} مهتم بـ {{ $json.interest }} جاي من {{ $json.source }}. ابعتله أول رسالة WhatsApp ودودة بالمصري تفتح المحادثة وتسأل عن وضعه الحالي. متبعتش لينك دفع دلوقتي.",
+        "options": {
+          "systemMessage": "إنت 'نور'، مساعد مبيعات GP MAX. اتكلم مصري طبيعي ومختصر. هدفك تفتح المحادثة وتفهم العميل قبل ما تعرض أي حاجة. (البرومبت الكامل في whatsapp-sales-agent.md)"
+        }
+      },
+      "id": "ai-closer",
+      "name": "Nour — AI Closer",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [60, -120]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "groq-model",
+      "name": "Groq Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [60, 80]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "REPLACE_WHATSAPP_SEND_URL",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"to\": \"{{ $('Normalize Lead').item.json.phone }}\",\n  \"type\": \"text\",\n  \"text\": { \"body\": {{ JSON.stringify($json.output) }} }\n}",
+        "options": {}
+      },
+      "id": "http-send-wa",
+      "name": "Send WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [320, -120]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "payment-paid",
+        "options": {}
+      },
+      "id": "webhook-paid",
+      "name": "Payment Paid (provider webhook)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-600, 260],
+      "webhookId": "payment-paid"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "version": 2 },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.body.status }}",
+              "rightValue": "paid",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-paid",
+      "name": "Is Paid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [-380, 260]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "REPLACE_LMS_GRANT_ACCESS_URL",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"email\": \"{{ $json.body.email }}\",\n  \"phone\": \"{{ $json.body.phone }}\",\n  \"product\": \"{{ $json.body.product }}\"\n}",
+        "options": {}
+      },
+      "id": "http-grant-access",
+      "name": "Grant Course Access",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-160, 180]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "REPLACE_WHATSAPP_SEND_URL",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"to\": \"{{ $json.body.phone }}\",\n  \"type\": \"text\",\n  \"text\": { \"body\": \"مبروك! 🎉 تم تفعيل اشتراكك في {{ $json.body.product }}. لينك الدخول والمحتوى وصلك على الإيميل. لو محتاج أي حاجة أنا موجود.\" }\n}",
+        "options": {}
+      },
+      "id": "http-welcome-wa",
+      "name": "Send Welcome + Onboarding",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [60, 180]
+    },
+    {
+      "parameters": {
+        "content": "## ماكينة بيع الكورسات (GP MAX)\n**Flow 1 (فوق):** lead جديد → تسجيل في CRM → نور تفتح المحادثة على WhatsApp.\n**Flow 2 (تحت):** webhook الدفع → لو paid → تفعيل الكورس + رسالة ترحيب/onboarding.\n\nاستبدل كل `REPLACE_...` بالقيم الحقيقية. التفاصيل في README.md.",
+        "height": 200,
+        "width": 380
+      },
+      "id": "sticky-note",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-600, -400]
+    }
+  ],
+  "connections": {
+    "Lead In (from Ad/Landing)": { "main": [[{ "node": "Normalize Lead", "type": "main", "index": 0 }]] },
+    "Normalize Lead": { "main": [[{ "node": "Log Lead (CRM)", "type": "main", "index": 0 }]] },
+    "Log Lead (CRM)": { "main": [[{ "node": "Nour — AI Closer", "type": "main", "index": 0 }]] },
+    "Nour — AI Closer": { "main": [[{ "node": "Send WhatsApp", "type": "main", "index": 0 }]] },
+    "Groq Chat Model": { "ai_languageModel": [[{ "node": "Nour — AI Closer", "type": "ai_languageModel", "index": 0 }]] },
+    "Payment Paid (provider webhook)": { "main": [[{ "node": "Is Paid?", "type": "main", "index": 0 }]] },
+    "Is Paid?": { "main": [[{ "node": "Grant Course Access", "type": "main", "index": 0 }], []] },
+    "Grant Course Access": { "main": [[{ "node": "Send Welcome + Onboarding", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}
