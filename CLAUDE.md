@@ -55,8 +55,18 @@
 - **n8n Automation:** DIY 2,499 · DWY 8,999 · DFY retainer 5,000–15,000/شهر · Templates 499 · Community 199/شهر
 - **AI Agency Building (AAA):** DIY 2,999 · DWY 10,999 · DFY retainer · Templates 399 · Community 199/شهر
 
+### الحالة الحالية للكورسات (2026-06-21)
+- **الدخل الحالي ≈ 50,000 جنيه/شهر** (PMF مثبت — الناس بتدفع فعلاً).
+- **الهدف ≈ 350,000 جنيه/شهر** = ×7. الـ bottleneck = البيع والتسليم **يدوي وبيسرّب**، مش المحتوى.
+- **اللي بيقفل الفجوة:** أتمتة الاكتساب + التحويل (funnel + بوت بيع) عشان تقدر تزوّد الإعلانات بأمان.
+
 ### مثال يوصّل ~350K/شهر من الكورسات
 80 × DIY (~200K) + 18 × DWY (~162K) + Templates/Community — بـ ads ~3–9K/شهر وfunnel كويس.
+
+### الماكينة المبنية (في `workflows/`)
+- `courses-funnel.json` — n8n workflow: lead → CRM → WhatsApp closer → لينك دفع → on-paid → تسليم + onboarding تلقائي.
+- `whatsapp-sales-agent.md` — برومبت + flow بوت "Nour" بالعربي (يقفل الكورسات/الـ DFY).
+- `workflows/README.md` — تعليمات التركيب على سيرفر n8n (OCI) + الـ credentials المطلوبة.
 
 ---
 
